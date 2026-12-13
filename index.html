@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#060a12" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>مواعيد الصيانة - CNC</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'sans-serif'],
+          },
+          colors: {
+            cnc: {
+              950: '#060a12',
+              900: '#0d1526',
+              850: '#131e36',
+              800: '#1a2847',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: #060a12;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+    .cnc-backdrop {
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(34, 211, 238, 0.14), transparent 36%),
+        radial-gradient(circle at 88% 14%, rgba(245, 158, 11, 0.11), transparent 36%),
+        linear-gradient(to bottom, #0a1120, #060a12);
+    }
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.45); }
+      50% { transform: scale(1.04); box-shadow: 0 0 0 12px rgba(34, 211, 238, 0); }
+    }
+    .pulse-ring {
+      animation: pulseRing 2.2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="cnc-backdrop min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- صندوق الرسائل الفورية (Toast) بديل آمن عن alert -->
+  <div id="toastContainer" class="fixed bottom-5 left-4 right-4 sm:right-auto sm:left-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- شريط الإشعار الصوتي الداخلي عند حلول موعد أو تجربة الإشعار -->
+  <div id="liveAlertBanner" class="hidden fixed top-4 left-4 right-4 max-w-2xl mx-auto z-50 bg-gradient-to-l from-cyan-950/95 via-cnc-900/95 to-amber-950/95 border-2 border-cyan-400 rounded-2xl p-4 shadow-2xl">
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex items-start gap-3">
+        <div class="w-11 h-11 rounded-xl bg-cyan-500/20 border border-cyan-400/50 flex items-center justify-center shrink-0">
+          <!-- شعار التطبيق SVG -->
+          <svg class="w-6 h-6 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </div>
+        <div>
+          <div class="text-xs font-black text-cyan-300">🔔 إشعار مواعيد الصيانة - CNC</div>
+          <div id="liveAlertTitle" class="text-sm sm:text-base font-black text-white mt-0.5">موعد صيانة جديد</div>
+          <div id="liveAlertBody" class="text-xs text-slate-300 mt-0.5"></div>
+        </div>
+      </div>
+      <button
+        id="btnDismissLiveAlert"
+        type="button"
+        class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer shrink-0"
+      >
+        إغلاق ✕
+      </button>
+    </div>
+  </div>
+
+  <div class="max-w-6xl mx-auto px-3.5 sm:px-6 py-5 sm:py-7 space-y-5">
+
+    <!-- الرأس الرئيسي للتطبيق -->
+    <header class="bg-cnc-900/95 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-slate-800/80">
+        <div class="flex items-center gap-3.5">
+          <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-cyan-500/20 to-amber-500/20 border border-cyan-400/40 flex items-center justify-center shrink-0 pulse-ring">
+            <svg class="w-7 h-7 sm:w-8 sm:h-8 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-xl sm:text-2xl font-black text-white">
+                مواعيد الصيانة <span class="text-cyan-400">- CNC</span>
+              </h1>
+              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                عبود ومحمد
+              </span>
+            </div>
+            <p id="clockText" class="text-xs sm:text-sm text-slate-400 mt-1">
+              جاري تحميل الساعة...
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="btnToggleNotif"
+            type="button"
+            class="px-3.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 active:scale-95 text-amber-200 border border-amber-400/40 text-xs sm:text-sm font-extrabold flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <span id="notifStatusIcon">🔔</span>
+            <span id="notifStatusLabel">تفعيل الإشعارات</span>
+          </button>
+
+          <button
+            id="btnTestNotif"
+            type="button"
+            class="px-3.5 py-2.5 rounded-xl bg-cnc-850 hover:bg-cnc-800 active:scale-95 text-cyan-200 border border-slate-700 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <span>🔊</span>
+            <span>تجربة إشعار</span>
+          </button>
+
+          <button
+            id="btnExportJson"
+            type="button"
+            class="px-3.5 py-2.5 rounded-xl bg-cnc-850 hover:bg-cnc-800 active:scale-95 text-slate-200 border border-slate-700 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <span>📤</span>
+            <span>تصدير</span>
+          </button>
+
+          <button
+            id="btnImportJson"
+            type="button"
+            class="px-3.5 py-2.5 rounded-xl bg-cnc-850 hover:bg-cnc-800 active:scale-95 text-slate-200 border border-slate-700 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <span>📥</span>
+            <span>استيراد</span>
+          </button>
+          <input id="jsonFileInput" type="file" accept="application/json,.json" class="hidden" />
+
+          <button
+            id="btnAddAppointment"
+            type="button"
+            class="px-4 py-2.5 rounded-xl bg-gradient-to-l from-cyan-500 to-sky-400 hover:from-cyan-400 hover:to-sky-300 active:scale-95 text-slate-950 text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-lg transition cursor-pointer"
+          >
+            <span>+</span>
+            <span>موعد جديد</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- بطاقات الإحصائيات -->
+      <div class="grid grid-cols-3 gap-3 mt-5">
+        <div class="bg-cnc-850 border border-slate-800 rounded-2xl p-3.5 sm:p-4 text-center">
+          <div class="text-xs text-slate-400 font-bold">إجمالي المواعيد</div>
+          <div id="statTotal" class="text-2xl sm:text-3xl font-black text-white mt-1">0</div>
+        </div>
+        <div class="bg-cnc-850 border border-slate-800 rounded-2xl p-3.5 sm:p-4 text-center">
+          <div class="text-xs text-slate-400 font-bold">قيد الانتظار</div>
+          <div id="statPending" class="text-2xl sm:text-3xl font-black text-amber-300 mt-1">0</div>
+        </div>
+        <div class="bg-cnc-850 border border-slate-800 rounded-2xl p-3.5 sm:p-4 text-center">
+          <div class="text-xs text-slate-400 font-bold">مكتملة</div>
+          <div id="statDone" class="text-2xl sm:text-3xl font-black text-emerald-400 mt-1">0</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- شريط رابط تقويم جوجل بعد حفظ الموعد -->
+    <div id="gcalQuickBanner" class="hidden bg-cyan-950/70 border border-cyan-400/50 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="text-xs sm:text-sm font-extrabold text-cyan-200">
+        📅 تم حفظ الموعد! افتح تقويم جوجل واضغط «حفظ» لتفعيل تنبيه الهاتف:
+      </div>
+      <div class="flex items-center gap-2">
+        <a id="gcalQuickLink" href="#" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-black">
+          📅 فتح تقويم جوجل
+        </a>
+        <button id="btnHideGcalBanner" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer">
+          إخفاء
+        </button>
+      </div>
+    </div>
+
+    <!-- نموذج إضافة / تعديل موعد -->
+    <section id="formPanel" class="hidden bg-cnc-900 border-2 border-cyan-500/40 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <h2 id="formHeading" class="text-base sm:text-lg font-black text-cyan-300">إضافة موعد صيانة جديد</h2>
+        <button
+          id="btnCloseFormTop"
+          type="button"
+          class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
+        >
+          إغلاق ✕
+        </button>
+      </div>
+
+      <form id="appointmentForm" class="space-y-4">
+        <input type="hidden" id="editId" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div>
+            <label for="clientName" class="block text-xs font-bold text-slate-300 mb-1">اسم الزبون / الورشة *</label>
+            <input id="clientName" type="text" required placeholder="مثال: ورشة الأمل للألمنيوم" class="w-full bg-cnc-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+          </div>
+
+          <div>
+            <label for="clientPhone" class="block text-xs font-bold text-slate-300 mb-1">رقم الهاتف *</label>
+            <input id="clientPhone" type="tel" required dir="ltr" placeholder="0791234567" class="w-full bg-cnc-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white text-right outline-none" />
+          </div>
+
+          <div>
+            <label for="machineType" class="block text-xs font-bold text-slate-300 mb-1">نوع الماكينة *</label>
+            <input id="machineType" type="text" required placeholder="فايبر ليزر / راوتر CNC / بلازما" class="w-full bg-cnc-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+          </div>
+
+          <div>
+            <label for="appDate" class="block text-xs font-bold text-slate-300 mb-1">التاريخ *</label>
+            <input id="appDate" type="date" required class="w-full bg-cnc-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+          </div>
+
+          <div>
+            <label for="appTime" class="block text-xs font-bold text-slate-300 mb-1">الوقت *</label>
+            <input id="appTime" type="time" required class="w-full bg-cnc-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+          </div>
+
+          <div>
+            <label for="assignee" class="block text-xs font-bold text-slate-300 mb-1">المسؤول</label>
+            <select id="assignee" class="w-full bg-cnc-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+              <option value="معاً">معاً (عبود ومحمد)</option>
+              <option value="عبود">عبود</option>
+              <option value="محمد">محمد</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="priority" class="block text-xs font-bold text-slate-300 mb-1">الأولوية</label>
+            <select id="priority" class="w-full bg-cnc-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+              <option value="عادي">عادي</option>
+              <option value="مستعجل">مستعجل</option>
+            </select>
+          </div>
+
+          <div class="sm:col-span-2">
+            <label for="location" class="block text-xs font-bold text-slate-300 mb-1">الموقع / المنطقة</label>
+            <input id="location" type="text" placeholder="القويسمة / سحاب / البيادر" class="w-full bg-cnc-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label for="notes" class="block text-xs font-bold text-slate-300 mb-1">ملاحظات العطل</label>
+          <textarea id="notes" rows="2" placeholder="تفاصيل العطل أو قطع الغيار المطلوبة..." class="w-full bg-cnc-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2 text-sm text-white outline-none"></textarea>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+          <button
+            type="submit"
+            class="px-6 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-slate-950 font-black text-xs sm:text-sm transition cursor-pointer"
+          >
+            💾 حفظ الموعد
+          </button>
+          <button
+            id="btnCancelForm"
+            type="button"
+            class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs sm:text-sm transition cursor-pointer"
+          >
+            إلغاء
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- شريط البحث والفلاتر -->
+    <section class="bg-cnc-900/90 border border-slate-800 rounded-3xl p-3.5 sm:p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      <input
+        id="searchInput"
+        type="text"
+        placeholder="🔍 ابحث باسم الزبون، نوع الماكينة، المنطقة، أو المسؤول..."
+        class="flex-1 bg-cnc-950 border border-slate-700 focus:border-cyan-400 rounded-2xl px-4 py-2.5 text-xs sm:text-sm text-white placeholder-slate-500 outline-none"
+      />
+
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="filterStatus" class="bg-cnc-850 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-white outline-none cursor-pointer">
+          <option value="all">كل الحالات</option>
+          <option value="pending">قيد الانتظار</option>
+          <option value="urgent">مستعجل</option>
+          <option value="done">مكتملة</option>
+        </select>
+
+        <select id="filterAssignee" class="bg-cnc-850 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-white outline-none cursor-pointer">
+          <option value="all">كل الفريق</option>
+          <option value="معاً">معاً (عبود ومحمد)</option>
+          <option value="عبود">عبود</option>
+          <option value="محمد">محمد</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- قائمة بطاقات المواعيد -->
+    <main id="cardsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></main>
+
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'cnc_maintenance_v1_clean';
+    let appointments = [];
+    let audioCtx = null;
+    let confirmDeleteId = null;
+
+    const APP_ICON_DATA_URI =
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+          <rect width="96" height="96" rx="22" fill="#0d1526"/>
+          <circle cx="48" cy="48" r="26" fill="none" stroke="#22d3ee" stroke-width="6"/>
+          <circle cx="48" cy="48" r="9" fill="#fbbf24"/>
+        </svg>`
+      );
+
+    function escapeHtml(value = '') {
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getTodayDate() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function buildGoogleCalendarUrl(a) {
+      const cleanDate = (a.date || getTodayDate()).replace(/-/g, '');
+      const parts = (a.time || '09:00').split(':');
+      const hh = String(parts[0] || '09').padStart(2, '0');
+      const mm = String(parts[1] || '00').padStart(2, '0');
+      const start = `${cleanDate}T${hh}${mm}00`;
+      const endHour = String((parseInt(hh, 10) + 1) % 24).padStart(2, '0');
+      const end = `${cleanDate}T${endHour}${mm}00`;
+      const title = encodeURIComponent(`صيانة CNC: ${a.clientName} - ${a.machineType}`);
+      const details = encodeURIComponent(
+        `الزبون: ${a.clientName}\nالهاتف: ${a.clientPhone}\nالماكينة: ${a.machineType}\nالمسؤول: ${a.assignee}\nالموقع: ${a.location || '-'}\nملاحظات: ${a.notes || '-'}`
+      );
+      const loc = encodeURIComponent(a.location || '');
+      return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${start}/${end}&details=${details}&location=${loc}`;
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto bg-slate-900/95 border border-cyan-400/60 text-white px-4 py-3 rounded-2xl shadow-2xl text-xs sm:text-sm font-bold transition-opacity duration-200';
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 220);
+      }, 2800);
+    }
+
+    function playNotificationSound() {
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!audioCtx) audioCtx = new AudioContextClass();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const start = audioCtx.currentTime;
+        const notes = [
+          { freq: 784, offset: 0, dur: 0.14 },
+          { freq: 1046.5, offset: 0.16, dur: 0.18 },
+          { freq: 1318.5, offset: 0.36, dur: 0.24 },
+        ];
+        notes.forEach((n) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(n.freq, start + n.offset);
+          gain.gain.setValueAtTime(0.001, start + n.offset);
+          gain.gain.exponentialRampToValueAtTime(0.28, start + n.offset + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + n.offset + n.dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(start + n.offset);
+          osc.stop(start + n.offset + n.dur + 0.02);
+        });
+      } catch (err) {}
+    }
+
+    function fireAppNotification(title, body) {
+      playNotificationSound();
+
+      document.getElementById('liveAlertTitle').textContent = title;
+      document.getElementById('liveAlertBody').textContent = body;
+      document.getElementById('liveAlertBanner').classList.remove('hidden');
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(title, {
+            body,
+            icon: APP_ICON_DATA_URI,
+            badge: APP_ICON_DATA_URI,
+            tag: 'cnc-maintenance-alert',
+          });
+        } catch (err) {}
+      }
+    }
+
+    function updateNotifButtonUI() {
+      const icon = document.getElementById('notifStatusIcon');
+      const label = document.getElementById('notifStatusLabel');
+      if (!('Notification' in window)) {
+        icon.textContent = '🔔';
+        label.textContent = 'تنبيه صوتي جاهز';
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        icon.textContent = '✅';
+        label.textContent = 'الإشعارات مفعّلة';
+      } else if (Notification.permission === 'denied') {
+        icon.textContent = '🔕';
+        label.textContent = 'الإشعارات محظورة';
+      } else {
+        icon.textContent = '🔔';
+        label.textContent = 'تفعيل الإشعارات';
+      }
+    }
+
+    async function requestNotificationAccess() {
+      playNotificationSound();
+      if (!('Notification' in window)) {
+        showToast('تم تفعيل التنبيه الصوتي داخل التطبيق');
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        updateNotifButtonUI();
+        showToast('✅ إشعارات المتصفح مفعّلة بالفعل');
+        return;
+      }
+      try {
+        const permission = await Notification.requestPermission();
+        updateNotifButtonUI();
+        if (permission === 'granted') {
+          fireAppNotification('مواعيد الصيانة - CNC', 'تم تفعيل الإشعارات والصوت بنجاح!');
+        } else {
+          showToast('تم تفعيل الصوت الداخلي؛ يمكنك السماح بالإشعارات من إعدادات المتصفح');
+        }
+      } catch (err) {
+        showToast('تم تفعيل التنبيه الصوتي داخل التطبيق');
+      }
+    }
+
+    function loadAppointments() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            appointments = parsed;
+            return;
+          }
+        }
+      } catch (err) {}
+
+      appointments = [
+        {
+          id: 'seed-1',
+          clientName: 'ورشة الأمل للألمنيوم - أبو خالد',
+          clientPhone: '0795412890',
+          machineType: 'ماكينة فايبر ليزر CNC',
+          date: getTodayDate(),
+          time: '19:30',
+          assignee: 'معاً',
+          priority: 'مستعجل',
+          location: 'القويسمة - المنطقة الصناعية',
+          notes: 'تنظيف عدسة الفوكس وفحص معايرة محور Z.',
+          done: false,
+          notified: false,
+        },
+        {
+          id: 'seed-2',
+          clientName: 'مشغل الدقة للنجارة',
+          clientPhone: '0786123945',
+          machineType: 'راوتر CNC 1325',
+          date: getTodayDate(),
+          time: '21:00',
+          assignee: 'محمد',
+          priority: 'عادي',
+          location: 'سحاب',
+          notes: 'صيانة دورية وفحص السبندل.',
+          done: false,
+          notified: false,
+        },
+      ];
+      saveAppointments();
+    }
+
+    function saveAppointments() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appointments));
+      } catch (err) {}
+    }
+
+    function openFormForCreate() {
+      document.getElementById('editId').value = '';
+      document.getElementById('formHeading').textContent = 'إضافة موعد صيانة جديد';
+      document.getElementById('appointmentForm').reset();
+      document.getElementById('appDate').value = getTodayDate();
+      document.getElementById('formPanel').classList.remove('hidden');
+      document.getElementById('formPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.getElementById('clientName').focus();
+    }
+
+    function openFormForEdit(id) {
+      const target = appointments.find((a) => a.id === id);
+      if (!target) return;
+      document.getElementById('editId').value = target.id;
+      document.getElementById('formHeading').textContent = 'تعديل بيانات الموعد';
+      document.getElementById('clientName').value = target.clientName;
+      document.getElementById('clientPhone').value = target.clientPhone;
+      document.getElementById('machineType').value = target.machineType;
+      document.getElementById('appDate').value = target.date;
+      document.getElementById('appTime').value = target.time;
+      document.getElementById('assignee').value = target.assignee;
+      document.getElementById('priority').value = target.priority;
+      document.getElementById('location').value = target.location || '';
+      document.getElementById('notes').value = target.notes || '';
+      document.getElementById('formPanel').classList.remove('hidden');
+      document.getElementById('formPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function closeForm() {
+      document.getElementById('formPanel').classList.add('hidden');
+      document.getElementById('appointmentForm').reset();
+      document.getElementById('editId').value = '';
+    }
+
+    function handleFormSubmit(e) {
+      e.preventDefault();
+      const editId = document.getElementById('editId').value;
+      const payload = {
+        clientName: document.getElementById('clientName').value.trim(),
+        clientPhone: document.getElementById('clientPhone').value.trim(),
+        machineType: document.getElementById('machineType').value.trim(),
+        date: document.getElementById('appDate').value,
+        time: document.getElementById('appTime').value,
+        assignee: document.getElementById('assignee').value,
+        priority: document.getElementById('priority').value,
+        location: document.getElementById('location').value.trim(),
+        notes: document.getElementById('notes').value.trim(),
+      };
+
+      let activeRecord;
+      if (editId) {
+        appointments = appointments.map((a) => {
+          if (a.id === editId) {
+            activeRecord = { ...a, ...payload, notified: false };
+            return activeRecord;
+          }
+          return a;
+        });
+        showToast('✅ تم تحديث بيانات الموعد');
+      } else {
+        activeRecord = {
+          id: 'app-' + Date.now(),
+          ...payload,
+          done: false,
+          notified: false,
+        };
+        appointments.unshift(activeRecord);
+        showToast('✅ تم حفظ الموعد بنجاح');
+      }
+
+      saveAppointments();
+      closeForm();
+      renderCards();
+
+      if (activeRecord) {
+        document.getElementById('gcalQuickLink').href = buildGoogleCalendarUrl(activeRecord);
+        document.getElementById('gcalQuickBanner').classList.remove('hidden');
+      }
+    }
+
+    function exportBackupJson() {
+      try {
+        const blob = new Blob([JSON.stringify(appointments, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `cnc-appointments-${getTodayDate()}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showToast('📤 تم تصدير نسخة المواعيد JSON');
+      } catch (err) {
+        showToast('تعذر تصدير الملف');
+      }
+    }
+
+    function handleImportJsonFile(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const imported = JSON.parse(String(reader.result || '[]'));
+          if (!Array.isArray(imported)) {
+            showToast('صيغة ملف JSON غير صحيحة');
+            return;
+          }
+          appointments = imported;
+          saveAppointments();
+          renderCards();
+          showToast('📥 تم استيراد المواعيد بنجاح');
+        } catch (err) {
+          showToast('تعذر قراءة ملف JSON');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    }
+
+    function renderCards() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const statusVal = document.getElementById('filterStatus').value;
+      const assigneeVal = document.getElementById('filterAssignee').value;
+
+      document.getElementById('statTotal').textContent = appointments.length;
+      document.getElementById('statPending').textContent = appointments.filter((a) => !a.done).length;
+      document.getElementById('statDone').textContent = appointments.filter((a) => a.done).length;
+
+      const filtered = appointments.filter((a) => {
+        const blob = `${a.clientName} ${a.clientPhone} ${a.machineType} ${a.location} ${a.assignee} ${a.notes}`.toLowerCase();
+        if (q && !blob.includes(q)) return false;
+        if (statusVal === 'pending' && a.done) return false;
+        if (statusVal === 'urgent' && (a.done || a.priority !== 'مستعجل')) return false;
+        if (statusVal === 'done' && !a.done) return false;
+        if (assigneeVal !== 'all' && a.assignee !== assigneeVal) return false;
+        return true;
+      });
+
+      const container = document.getElementById('cardsContainer');
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full bg-cnc-900/80 border border-dashed border-slate-700 rounded-3xl p-10 text-center space-y-2">
+            <div class="text-3xl">🛠️</div>
+            <div class="font-bold text-slate-200">لا توجد مواعيد مطابقة للبحث أو الفلتر</div>
+            <div class="text-xs text-slate-400">يمكنك إضافة موعد جديد من زر «+ موعد جديد».</div>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered
+        .map((a) => {
+          const digits = (a.clientPhone || '').replace(/\D/g, '');
+          const waPhone = digits.startsWith('07') ? '962' + digits.slice(1) : digits;
+          const gcalUrl = buildGoogleCalendarUrl(a);
+          const waMsg = encodeURIComponent(
+            `مرحباً ${a.clientName}، معك فريق صيانة CNC بخصوص صيانة (${a.machineType}) بتاريخ ${a.date} الساعة ${a.time}.`
+          );
+          const isConfirmingDelete = confirmDeleteId === a.id;
+
+          return `
+            <article class="bg-cnc-900 border ${a.done ? 'border-emerald-500/30 opacity-85' : a.priority === 'مستعجل' ? 'border-rose-500/50' : 'border-slate-800'} rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-xl">
+              <div class="space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 class="text-base sm:text-lg font-black text-white ${a.done ? 'line-through text-slate-400' : ''}">
+                      ${escapeHtml(a.clientName)}
+                    </h3>
+                    <div class="text-xs sm:text-sm font-bold text-cyan-300 mt-0.5">
+                      ⚙️ ${escapeHtml(a.machineType)}
+                    </div>
+                  </div>
+                  <span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${a.done ? 'bg-emerald-500/20 text-emerald-300' : a.priority === 'مستعجل' ? 'bg-rose-500/20 text-rose-300' : 'bg-sky-500/20 text-sky-300'}">
+                    ${a.done ? 'مكتمل' : escapeHtml(a.priority)}
+                  </span>
+                </div>
+
+                <div class="bg-cnc-950 border border-slate-800/90 rounded-2xl p-3 text-xs space-y-1.5 text-slate-300">
+                  <div>📅 التاريخ: <strong class="text-amber-300">${escapeHtml(a.date)}</strong> — ⏰ الوقت: <strong class="text-amber-300">${escapeHtml(a.time)}</strong></div>
+                  <div>👷 المسؤول: <strong class="text-cyan-300">${escapeHtml(a.assignee)}</strong> | 📍 الموقع: <strong>${escapeHtml(a.location || 'غير محدد')}</strong></div>
+                  ${a.notes ? `<div class="pt-1 border-t border-slate-800 text-slate-200">📝 ${escapeHtml(a.notes)}</div>` : ''}
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <a
+                    href="tel:${escapeHtml(digits)}"
+                    dir="ltr"
+                    class="px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/35 text-xs font-bold inline-flex items-center gap-1 transition"
+                  >
+                    <span>📞</span>
+                    <span>${escapeHtml(a.clientPhone)}</span>
+                  </a>
+
+                  <a
+                    href="https://wa.me/${escapeHtml(waPhone)}?text=${waMsg}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-500/35 text-xs font-bold inline-flex items-center gap-1 transition"
+                  >
+                    <span>💬</span>
+                    <span>واتساب</span>
+                  </a>
+
+                  <a
+                    href="${gcalUrl}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/35 text-xs font-bold inline-flex items-center gap-1 transition"
+                  >
+                    <span>📅</span>
+                    <span>تقويم جوجل</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    data-action="edit"
+                    data-id="${escapeHtml(a.id)}"
+                    class="px-3 py-2 rounded-xl bg-cnc-850 hover:bg-cnc-800 text-slate-200 border border-slate-700 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <span>✏️</span>
+                    <span>تعديل</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  data-action="toggle-done"
+                  data-id="${escapeHtml(a.id)}"
+                  class="px-3.5 py-2 rounded-xl ${a.done ? 'bg-slate-800 hover:bg-slate-700 text-cyan-300' : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'} active:scale-95 text-xs font-black transition cursor-pointer"
+                >
+                  ${a.done ? '↩️ إعادة فتح' : '✅ مكتمل'}
+                </button>
+
+                ${
+                  isConfirmingDelete
+                    ? `<div class="flex items-center gap-1.5">
+                        <button type="button" data-action="confirm-delete" data-id="${escapeHtml(a.id)}" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer">تأكيد الحذف</button>
+                        <button type="button" data-action="cancel-delete" class="px-2.5 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer">إلغاء</button>
+                      </div>`
+                    : `<button type="button" data-action="ask-delete" data-id="${escapeHtml(a.id)}" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 text-xs font-bold transition cursor-pointer">🗑️ حذف</button>`
+                }
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    document.getElementById('btnAddAppointment').addEventListener('click', openFormForCreate);
+    document.getElementById('btnCloseFormTop').addEventListener('click', closeForm);
+    document.getElementById('btnCancelForm').addEventListener('click', closeForm);
+    document.getElementById('appointmentForm').addEventListener('submit', handleFormSubmit);
+    document.getElementById('btnHideGcalBanner').addEventListener('click', () => {
+      document.getElementById('gcalQuickBanner').classList.add('hidden');
+    });
+
+    document.getElementById('btnToggleNotif').addEventListener('click', requestNotificationAccess);
+    document.getElementById('btnTestNotif').addEventListener('click', () => {
+      fireAppNotification(
+        'مواعيد الصيانة - CNC',
+        'إشعار تجريبي بصوت وشعار التطبيق: جاهزون لطلعة الصيانة!'
+      );
+    });
+    document.getElementById('btnDismissLiveAlert').addEventListener('click', () => {
+      document.getElementById('liveAlertBanner').classList.add('hidden');
+    });
+
+    document.getElementById('btnExportJson').addEventListener('click', exportBackupJson);
+    document.getElementById('btnImportJson').addEventListener('click', () => {
+      document.getElementById('jsonFileInput').click();
+    });
+    document.getElementById('jsonFileInput').addEventListener('change', handleImportJsonFile);
+
+    document.getElementById('searchInput').addEventListener('input', renderCards);
+    document.getElementById('filterStatus').addEventListener('change', renderCards);
+    document.getElementById('filterAssignee').addEventListener('change', renderCards);
+
+    document.getElementById('cardsContainer').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+
+      if (action === 'toggle-done') {
+        appointments = appointments.map((a) => (a.id === id ? { ...a, done: !a.done } : a));
+        saveAppointments();
+        renderCards();
+        showToast('✅ تم تحديث حالة الموعد');
+      } else if (action === 'edit') {
+        openFormForEdit(id);
+      } else if (action === 'ask-delete') {
+        confirmDeleteId = id;
+        renderCards();
+      } else if (action === 'cancel-delete') {
+        confirmDeleteId = null;
+        renderCards();
+      } else if (action === 'confirm-delete') {
+        appointments = appointments.filter((a) => a.id !== id);
+        confirmDeleteId = null;
+        saveAppointments();
+        renderCards();
+        showToast('🗑️ تم حذف الموعد');
+      }
+    });
+
+    function tickClockAndReminders() {
+      const now = new Date();
+      document.getElementById('clockText').textContent = now.toLocaleString('ar-JO', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+
+      const currentDate = getTodayDate();
+      const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      let changed = false;
+      appointments.forEach((a) => {
+        if (!a.done && !a.notified && a.date === currentDate && a.time === currentTime) {
+          a.notified = true;
+          changed = true;
+          fireAppNotification(
+            `موعد صيانة: ${a.clientName}`,
+            `${a.machineType} • المسؤول: ${a.assignee} • ${a.location || 'بدون موقع'}`
+          );
+        }
+      });
+      if (changed) saveAppointments();
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    loadAppointments();
+    updateNotifButtonUI();
+    renderCards();
+    tickClockAndReminders();
+    setInterval(tickClockAndReminders, 1000);
+  </script>
+</body>
+</html>
